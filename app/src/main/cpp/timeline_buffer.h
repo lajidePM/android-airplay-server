@@ -365,9 +365,9 @@ private:
     static constexpr int64_t SLACK_NS = 10'000'000LL;    // ignore <10ms gaps (NTP shift, rounding)
     static constexpr int64_t MAX_GAP_NS = 750'000'000LL; // >750ms = discontinuity, re-anchor
     static constexpr int TRIM_FLOOR_MS = 30;             // min trim point even for tiny cushion
-    static constexpr int TRIM_THROTTLE_MS = 2000;        // min spacing between trims, and after underrun
+    static constexpr int TRIM_THROTTLE_MS = 500;        // min spacing between trims, and after underrun
     static constexpr int64_t TRIM_THROTTLE_NS = (int64_t)TRIM_THROTTLE_MS * 1'000'000LL;
-    static constexpr int TRIM_SUSTAIN_MS = 2000;         // backlog must exceed cap this long before trim
+    static constexpr int TRIM_SUSTAIN_MS = 250;         // backlog must exceed cap this long before trim
     static constexpr int64_t TRIM_SUSTAIN_NS = (int64_t)TRIM_SUSTAIN_MS * 1'000'000LL;
 
     const int mSampleRate;
