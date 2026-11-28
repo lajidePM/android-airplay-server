@@ -220,6 +220,12 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        // picture delay is tunable live (SettingsReceiver writes prefs, listener pushes it through)
+        prefs.registerOnSharedPreferenceChangeListener { sp, key ->
+            if (key == "mirror_video_delay_ms") {
+                videoRenderer.videoDelayNs = sp.getInt(key, 0) * 1_000_000L
+            }
+        }
         // Keep Wi-Fi out of power save while receiving: on TV Wi-Fi, power save delivers
         // audio in bursts (buffer 0 ms then 700 ms), which starves the audio timeline.
         runCatching {
@@ -421,6 +427,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         videoRenderer.benchmarkLog = prefs[Prefs.BENCHMARK_LOG]
         videoRenderer.benchmarkLogCallback = { msg -> logCallback?.invoke(msg) }
         videoRenderer.scheduledOutputBufferRelease = prefs[Prefs.SCHEDULED_OUTPUT_BUFFER_RELEASE]
+        videoRenderer.videoDelayNs = prefs[Prefs.MIRROR_VIDEO_DELAY_MS] * 1_000_000L
         NativeBridge.nativeSetH265Enabled(nativeHandle, h265)
         NativeBridge.nativeSetCodecs(nativeHandle, alac, aac)
         val advertiseVideo = prefs[Prefs.ADVERTISE_VIDEO]

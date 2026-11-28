@@ -84,6 +84,8 @@ object Prefs {
     val LOW_LATENCY = bool("low_latency", false)
     val OPERATING_RATE = tri("operating_rate", restart = true)
     val SCHEDULED_OUTPUT_BUFFER_RELEASE = bool("scheduled_output_buffer_release", false, restart = true)
+    // extra picture delay in mirror mode: hold video back so it lines up with the audio timeline
+    val MIRROR_VIDEO_DELAY_MS = int("mirror_video_delay_ms", 0, 0..1000)
     val AUDIO_AUTO_BUFFER = bool("audio_auto_buffer", true)
     // fixed cushion ms, used only when AUDIO_AUTO_BUFFER is off
     val AUDIO_CUSHION_MS = int("audio_cushion_ms", 40, 1..1000)

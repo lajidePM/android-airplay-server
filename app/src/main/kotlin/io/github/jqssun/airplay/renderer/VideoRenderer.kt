@@ -9,6 +9,7 @@ import android.view.Surface
 import io.github.jqssun.airplay.renderer.DecoderSelector.Companion.videoCaps
 
 class VideoRenderer(ctx: Context) {
+    @Volatile var videoDelayNs: Long = 0L  // extra picture delay, tuned live
 
     private val lock = Object()
     private val pipeline = VideoPipeline()
@@ -279,7 +280,7 @@ class VideoRenderer(ctx: Context) {
                     _ptsBaseUs = ptsUs
                     _wallBaseNs = System.nanoTime()
                 }
-                c.releaseOutputBuffer(idx, _wallBaseNs + (ptsUs - _ptsBaseUs) * 1000L)
+                c.releaseOutputBuffer(idx, _wallBaseNs + (ptsUs - _ptsBaseUs) * 1000L + videoDelayNs)
             } else {
                 c.releaseOutputBuffer(idx, true)
             }
