@@ -86,7 +86,13 @@ class VideoRenderer(ctx: Context) {
             .reduceOrNull { (w1, h1), (w2, h2) -> minOf(w1, w2) to minOf(h1, h2) } ?: (1920 to 1080)
 
     // codec per mirror session; pipeline persists across sessions
-    fun startSession() = synchronized(lock) { _resetStats() }
+    /** Re-anchor the picture clock: call once per mirroring session, not per decoder restart. */
+    private fun resetClock() {
+        _ptsBaseUs = Long.MIN_VALUE
+        _wallBaseNs = 0L
+    }
+
+    fun startSession() = synchronized(lock) { _resetStats(); resetClock() }
 
     fun stopSession() = synchronized(lock) { stopCodec() }
 
@@ -255,8 +261,7 @@ class VideoRenderer(ctx: Context) {
         _frameIntervalIdx = 0
         _frameIntervalCount = 0
         _lastOutputFrameNs = 0L
-        _ptsBaseUs = Long.MIN_VALUE
-        _wallBaseNs = 0L
+        // clock is kept across codec reconfigs; resetClock() does the reset per session
         codec?.let {
             try {
                 it.stop()
@@ -276,11 +281,21 @@ class VideoRenderer(ctx: Context) {
             if (scheduledOutputBufferRelease) {
                 // schedule frame at VSYNC matching its NTP presentation time
                 val ptsUs = info.presentationTimeUs
+                val now = System.nanoTime()
                 if (_ptsBaseUs == Long.MIN_VALUE) {
                     _ptsBaseUs = ptsUs
-                    _wallBaseNs = System.nanoTime()
+                    _wallBaseNs = now
                 }
-                c.releaseOutputBuffer(idx, _wallBaseNs + (ptsUs - _ptsBaseUs) * 1000L + videoDelayNs)
+                val target = _wallBaseNs + (ptsUs - _ptsBaseUs) * 1000L + videoDelayNs
+                // A decoder restart mid-session must not throw the picture off the sender's
+                // timeline; only re-anchor when the gap is too large to catch up by dropping.
+                if (target < now - 1_000_000_000L) {
+                    _ptsBaseUs = ptsUs
+                    _wallBaseNs = now
+                    c.releaseOutputBuffer(idx, true)
+                } else {
+                    c.releaseOutputBuffer(idx, target)
+                }
             } else {
                 c.releaseOutputBuffer(idx, true)
             }
