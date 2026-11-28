@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
@@ -77,6 +78,7 @@ data class VideoPlaybackInfo(
 )
 
 class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private var nativeHandle = 0L
     private var nsdManager: NsdServiceManager? = null
@@ -218,6 +220,15 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        // Keep Wi-Fi out of power save while receiving: on TV Wi-Fi, power save delivers
+        // audio in bursts (buffer 0 ms then 700 ms), which starves the audio timeline.
+        runCatching {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "airplay:rx").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
         dacpController = DacpController(this)
         dacpPlayer = DacpPlayer(
             mainLooper,
@@ -624,6 +635,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     override fun onDestroy() {
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        wifiLock = null
         stopServer()
         dacpPlayer.release()
         mediaReceiver?.let {
