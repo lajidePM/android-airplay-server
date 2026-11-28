@@ -33,8 +33,8 @@ android {
         applicationId = "io.github.jqssun.airplay"
         minSdk = 23
         targetSdk = 37
-        versionCode = 40
-        versionName = "0.0.39-clockhold"
+        versionCode = 41
+        versionName = "0.0.40-syncfix"
 
         externalNativeBuild {
             cmake {

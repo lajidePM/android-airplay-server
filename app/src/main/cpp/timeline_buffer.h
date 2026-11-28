@@ -218,8 +218,9 @@ public:
     void noteOutputBufferFrames(int frames) { mTracker.noteOutputBufferFrames(frames); }
 
     // producer: push samples
-    void write(const int16_t *pcm, size_t samples, int64_t ptsNs) {
+    void write(const int16_t *pcmIn, size_t samples, int64_t ptsNs) {
         if (samples == 0) return;
+        const int16_t *pcm = pcmIn;
         // pts 0 = sender clock not NTP synced yet
         if (ptsNs == 0) {
             mRing.write(pcm, samples);
@@ -253,6 +254,25 @@ public:
             // slot already passed (late/overlap): drop
             mMetrics.countDrop();
             return;
+        }
+        // Bound the queue (producer side only, so the SPSC ring stays single-consumer):
+        // a burst - a new video starting is exactly this - must not push audio behind the
+        // picture. Keep at most capOf(target) queued by dropping the head of what arrives,
+        // and let the reader's existing trim shed any older backlog.
+        {
+            const size_t cap = capOf(mTracker.target());
+            const size_t avail = mRing.available();
+            const size_t allowed = (cap > avail) ? (cap - avail) : 0;
+            if (samples > allowed) {
+                const size_t dropNow = samples - allowed;
+                mMetrics.countDrop();
+                if (dropNow >= samples) {
+                    mExpectedPtsNs = ptsNs + durNs;
+                    return;
+                }
+                pcm += dropNow * mChannels;
+                samples -= dropNow;
+            }
         }
         mRing.write(pcm, samples);
         mExpectedPtsNs = ptsNs + durNs;
